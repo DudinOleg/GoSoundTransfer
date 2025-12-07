@@ -1,0 +1,40 @@
+services:
+  # Обратный прокси
+  nginx:
+    image: nginx:alpine
+    ports:
+      - "9000:80"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf
+    depends_on:
+      - server1
+      - server2
+
+  # Инстансы WebSocket-сервера
+  server1:
+    build: .
+    environment:
+      - UDP_SINK=sink:5000
+    command: ["./server", "-addr=:8080", "-udp=sink:5000"]
+
+  server2:
+    build: .
+    environment:
+      - UDP_SINK=sink:5000
+    command: ["./server", "-addr=:8080", "-udp=sink:5000"]
+
+  # UDP-приемник
+  sink:
+    image: alpine:latest
+    command: >
+      sh -c "
+        apk add --no-cache socat &&
+        mkdir -p /tmp/audio &&
+        while true; do
+          file=/tmp/audio/audio_$$(date +%s).stream
+          socat -u UDP4-LISTEN:5000,bind=0.0.0.0,reuseaddr OPEN:$$file,creat
+          size=$$(stat -c%s \"$$file\" 2>/dev/null || echo 0)
+        done
+      "
+    volumes:
+      - ./audio:/tmp/audio
